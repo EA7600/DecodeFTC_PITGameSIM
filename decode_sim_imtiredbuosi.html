@@ -1,0 +1,1585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>FTC DECODE – Pit Driver Simulator</title>
+<style>
+  :root{
+    --bg:#070a14; --panel:#0d1228; --panel2:#121a3b;
+    --txt:#e8ebff; --muted:#a9b0d6;
+    --blue:#5f7cff; --red:#ff5f7a; --green:#06d6a0; --amber:#ffd166;
+    --shadow: 0 0 40px rgba(111,140,255,.25);
+  }
+  html,body{margin:0;background:var(--bg);color:var(--txt);font-family:Inter,system-ui,Segoe UI,Arial,sans-serif;overflow:hidden}
+  canvas{display:block;margin:auto;background:radial-gradient(circle at 50% 40%, #151a33, #070a14)}
+  .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,8,20,.92);z-index:10}
+  .panel{width:560px;max-width:94vw;background:var(--panel);border:1px solid rgba(255,255,255,.08);border-radius:18px;box-shadow:var(--shadow);padding:20px}
+  h1{margin:6px 0 4px;font-size:30px;letter-spacing:.6px;color:#cfe0ff}
+  .sub{color:var(--muted);font-size:13px;line-height:1.35}
+  .row{display:flex;gap:12px}
+  .row>*{flex:1}
+  label{font-size:12px;color:var(--muted)}
+  input,select,button{
+    width:100%; box-sizing:border-box;
+    border-radius:12px; border:1px solid rgba(255,255,255,.10);
+    background:var(--panel2); color:var(--txt);
+    padding:11px 12px; margin-top:6px; outline:none;
+  }
+  button{background:linear-gradient(180deg,#7a95ff,#5f7cff); color:#0b0e14; font-weight:900; cursor:pointer; border:none}
+  button.secondary{background:transparent;color:var(--txt);border:1px solid rgba(255,255,255,.18)}
+  button.danger{background:linear-gradient(180deg,#ff8aa0,#ff5f7a)}
+  .tabs{display:flex;gap:8px;margin-top:10px}
+  .tab{flex:1;text-align:center;padding:10px;border-radius:14px;background:rgba(255,255,255,.06);cursor:pointer;font-weight:800;color:var(--muted)}
+  .tab.active{background:rgba(95,124,255,.22);color:var(--txt)}
+  .section{display:none;margin-top:12px}
+  .section.active{display:block}
+  .kbd{padding:2px 8px;border-radius:9px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.12);font-weight:900;color:#dbe4ff}
+  .toast{
+    position:fixed;left:50%;bottom:22px;transform:translateX(-50%);
+    background:rgba(255,255,255,.92);color:#0b0e14;
+    padding:10px 14px;border-radius:999px;
+    font-weight:950;letter-spacing:.2px;
+    opacity:0;transition:opacity .22s, transform .22s;z-index:6;
+    box-shadow:0 18px 45px rgba(0,0,0,.35);pointer-events:none;
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(-8px)}
+  .hud{
+    position:fixed;left:12px;top:12px;z-index:5;
+    display:flex;flex-direction:column;gap:8px
+  }
+  .card{
+    width:300px;background:rgba(13,18,40,.86);
+    border:1px solid rgba(255,255,255,.10);
+    border-radius:16px;padding:10px 12px;
+    box-shadow:0 0 22px rgba(0,0,0,.35)
+  }
+  .kvs{display:grid;grid-template-columns:1fr auto;gap:6px 10px;font-size:13px}
+  .kvs span{color:var(--muted)}
+  .big{font-size:18px;font-weight:950;color:#cfe0ff}
+  .badge{display:inline-flex;align-items:center;gap:7px;font-weight:950}
+  .dot{width:10px;height:10px;border-radius:50%}
+  /* Animated title screen */
+  .titleWrap{position:relative}
+  .glow{
+    position:absolute;inset:-30px -40px;
+    background:radial-gradient(circle at 30% 40%, rgba(95,124,255,.32), transparent 55%),
+               radial-gradient(circle at 70% 60%, rgba(6,214,160,.18), transparent 55%),
+               radial-gradient(circle at 50% 20%, rgba(255,209,102,.14), transparent 55%);
+    filter:blur(2px);opacity:.9;animation:pulse 3.2s ease-in-out infinite;
+    pointer-events:none;
+  }
+  @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.03)}}
+  .floatIn{animation:floatIn .9s ease-out both}
+  @keyframes floatIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+  .btnPop{animation:btnPop 1.0s ease-out both}
+  @keyframes btnPop{0%{opacity:0;transform:translateY(10px) scale(.98)}100%{opacity:1;transform:translateY(0) scale(1)}}
+  /* In-game buttons */
+  .gameBtns{
+    position:fixed;left:12px;bottom:12px;z-index:7;display:flex;gap:10px;
+  }
+  .miniBtn{
+    padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,.12);
+    background:rgba(13,18,40,.86);color:var(--txt);font-weight:900;cursor:pointer;
+    box-shadow:0 0 18px rgba(0,0,0,.25);
+    user-select:none;
+  }
+  .miniBtn:hover{background:rgba(18,26,59,.92)}
+  .sliderRow{display:flex;gap:10px;align-items:center;margin-top:8px}
+  input[type="range"]{margin-top:0}
+  .pill{display:inline-flex;align-items:center;gap:8px;padding:8px 10px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+
+<!-- TITLE / START -->
+<div id="startOverlay" class="overlay">
+  <div class="panel">
+    <div class="titleWrap">
+      <div class="glow"></div>
+      <h1 class="floatIn" id="t_title">FTC DECODE — PIT SIM</h1>
+      <div class="sub floatIn" style="animation-delay:.06s" id="t_sub">
+        Launch zones + goals. Shoot is only allowed inside a LAUNCH ZONE.
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:14px">
+      <div>
+        <label id="t_driverLabel">Driver name</label>
+        <input id="driverName" placeholder="e.g., Enzo" />
+      </div>
+      <div>
+        <label id="t_languageLabel">Language</label>
+        <select id="language">
+          <option value="en">English</option>
+          <option value="pt">Português</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:12px">
+      <button id="startBtn" class="btnPop" style="animation-delay:.10s">Start</button>
+      <button id="openSettingsBtn" class="secondary btnPop" style="animation-delay:.16s">Settings</button>
+    </div>
+
+    <div class="row" style="margin-top:10px">
+      <div class="pill" id="t_hint">
+        Keyboard: <span class="kbd">WASD</span> drive • <span class="kbd">Q/E</span> rotate (E = slower) • <span class="kbd">Arrows</span> aim •
+        <span class="kbd">C</span> toggle • <span class="kbd">Shift</span> intake • <span class="kbd">Space</span> shoot • <span class="kbd">Esc</span> settings
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SETTINGS -->
+<div id="settingsOverlay" class="overlay" style="display:none">
+  <div class="panel">
+    <div class="row" style="align-items:center">
+      <div style="flex:1">
+        <h1 style="margin:0;font-size:22px" id="t_settingsTitle">Settings</h1>
+        <div class="sub" id="t_settingsSub">Press Esc to close.</div>
+      </div>
+      <div style="flex:0 0 160px">
+        <button id="closeSettingsBtn" class="secondary" id="t_close">Close</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <div class="tab active" data-tab="tabProfile" id="t_tabProfile">Profile</div>
+      <div class="tab" data-tab="tabControls" id="t_tabControls">Controls</div>
+      <div class="tab" data-tab="tabMatch" id="t_tabMatch">Match</div>
+      <div class="tab" data-tab="tabUX" id="t_tabUX">UX</div>
+    </div>
+
+    <div id="tabProfile" class="section active">
+      <div class="row">
+        <div>
+          <label id="t_driverLabel2">Driver name</label>
+          <input id="driverName2" />
+        </div>
+        <div>
+          <label id="t_languageLabel2">Language</label>
+          <select id="language2">
+            <option value="en">English</option>
+            <option value="pt">Português</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <button id="saveProfileBtn" id="t_save">Save</button>
+        <button id="switchProfileBtn" class="secondary" id="t_switch">Switch driver</button>
+      </div>
+      <div class="sub" id="profileMeta"></div>
+    </div>
+
+    <div id="tabControls" class="section">
+      <label id="t_inputMode">Input mode</label>
+      <select id="inputMode">
+        <option value="keyboard">Keyboard</option>
+        <option value="ps5">PS5 Controller (USB)</option>
+        <option value="hybrid">Hybrid (Keyboard + PS5)</option>
+      </select>
+
+      <h2 style="margin:12px 0 6px;font-size:14px;color:#bcd0ff" id="t_ps5Map">PS5 mapping</h2>
+      <div class="row">
+        <div>
+          <label id="t_driveStick">Drive stick</label>
+          <select id="driveStick">
+            <option value="left">Left Stick</option>
+            <option value="right">Right Stick</option>
+          </select>
+        </div>
+        <div>
+          <label id="t_aimStick">Aim stick</label>
+          <select id="aimStick">
+            <option value="right">Right Stick</option>
+            <option value="left">Left Stick</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label id="t_intakeBtn">Intake</label>
+          <select id="btnIntake"></select>
+        </div>
+        <div>
+          <label id="t_shootBtn">Shoot</label>
+          <select id="btnShoot"></select>
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label id="t_toggleBtn">Toggle mode</label>
+          <select id="btnToggle"></select>
+        </div>
+        <div>
+          <label id="t_settingsBtn">Open settings</label>
+          <select id="btnSettings"></select>
+        </div>
+      </div>
+
+      <div class="sub" id="t_tip">
+        Tip: Drive=L stick, Aim=R stick, Intake=L2, Shoot=R2, Toggle=Circle, Settings=Options.
+      </div>
+    </div>
+
+    <div id="tabMatch" class="section">
+      <div class="row">
+        <div>
+          <label id="t_modeLabel">Simulation mode</label>
+          <select id="simMode">
+            <option value="match">Match (AUTO → TELEOP)</option>
+            <option value="free">Freeflow (no phases)</option>
+          </select>
+        </div>
+        <div>
+          <label id="t_allianceLabel">Alliance</label>
+          <select id="alliance">
+            <option value="blue">Blue</option>
+            <option value="red">Red</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="matchDurWrap" class="row">
+        <div>
+          <label id="t_autoDur">AUTO duration (sec)</label>
+          <input id="autoDur" type="number" min="0" max="60" step="1" />
+        </div>
+        <div>
+          <label id="t_teleDur">TELEOP duration (sec)</label>
+          <input id="teleDur" type="number" min="30" max="180" step="1" />
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label id="t_speedPreset">Robot speed</label>
+          <select id="robotSpeedPreset">
+            <option value="2.4">Slow (default)</option>
+            <option value="3.2">Normal</option>
+            <option value="4.0">Fast</option>
+            <option value="manual">Manual</option>
+          </select>
+          <div id="manualSpeedWrap" class="sliderRow" style="display:none">
+            <input id="manualSpeed" type="range" min="1.6" max="6.0" step="0.1" value="2.4"/>
+            <div class="pill"><span id="manualSpeedText">2.4</span></div>
+          </div>
+        </div>
+        <div>
+          <label id="t_rotSensitivity">Rotation sensitivity</label>
+          <select id="rotSensitivity">
+            <option value="0.06">Normal</option>
+            <option value="0.05">Slightly slower</option>
+            <option value="0.04">Slow</option>
+          </select>
+          <div class="sub" id="t_rotHint">Holding E rotates slower automatically.</div>
+        </div>
+      </div>
+
+      <div class="row">
+        <button id="restartMatchBtn" class="danger" id="t_restart">Restart</button>
+        <button id="resetStatsBtn" class="secondary" id="t_resetStats">Reset stats</button>
+      </div>
+
+      <div class="row">
+        <button id="quitBtn" class="danger" id="t_quit">Quit to Title</button>
+      </div>
+
+      <div class="sub" id="t_rules">
+        Rule enforced: you can only shoot while inside a LAUNCH ZONE (yellow triangle).
+      </div>
+    </div>
+
+    <div id="tabUX" class="section">
+      <div class="row">
+        <div>
+          <label id="t_toasts">Coaching toasts</label>
+          <select id="toastsOn">
+            <option value="on">On</option>
+            <option value="off">Off</option>
+          </select>
+        </div>
+        <div>
+          <label id="t_sfx">Sound effects</label>
+          <select id="sfxOn">
+            <option value="on">On</option>
+            <option value="off">Off</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label id="t_ghost">Ghost path</label>
+          <select id="ghostOn">
+            <option value="on">On</option>
+            <option value="off">Off</option>
+          </select>
+        </div>
+        <div>
+          <label id="t_hudDetail">HUD detail</label>
+          <select id="hudDetail">
+            <option value="full">Full</option>
+            <option value="simple">Simple</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="sub" id="t_ref">
+        Controls reference is on the title screen. Press Esc anytime to open settings.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- In-game buttons -->
+<div class="gameBtns" id="gameBtns" style="display:none">
+  <div class="miniBtn" id="settingsBtnInGame">⚙ Settings</div>
+  <div class="miniBtn" id="quitBtnInGame">⏹ Quit</div>
+</div>
+
+<!-- HUD -->
+<div class="hud" id="hud" style="display:none">
+  <div class="card" id="hudCard">
+    <div class="kvs">
+      <div class="badge" id="phaseRow"><span class="dot" id="dotPhase" style="background:var(--amber)"></span><span id="t_phase">Phase</span></div>
+      <div class="big" id="phaseText">AUTO</div>
+
+      <span id="t_time">Time</span><b id="timeText">0.0</b>
+      <span id="t_driver">Driver</span><b id="driverText">—</b>
+      <span id="t_alliance">Alliance</span><b id="allianceText">Blue</b>
+
+      <span id="t_mode">Mode</span><b id="modeText">INTAKE</b>
+      <span id="t_launchOk">Launch OK</span><b id="launchOkText">NO</b>
+
+      <span id="t_holding">Holding</span><b id="holdText">NO</b>
+      <span id="t_score">Score</span><b id="scoreText">0</b>
+    </div>
+  </div>
+
+  <div class="card" id="statsCard">
+    <div class="kvs">
+      <span id="t_cycles">Cycles</span><b id="cyclesText">0</b>
+      <span id="t_shots">Shots</span><b id="shotsText">0</b>
+      <span id="t_hits">Hits</span><b id="hitsText">0</b>
+      <span id="t_acc">Accuracy</span><b id="accText">0%</b>
+      <span id="t_avgCycle">Avg cycle</span><b id="avgCycleText">—</b>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<canvas id="game" width="1100" height="720"></canvas>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+  const dist = (ax,ay,bx,by)=>Math.hypot(ax-bx, ay-by);
+
+  /* ---------- Localization ---------- */
+  const STR = {
+    en: {
+      title:"FTC DECODE — PIT SIM",
+      sub:"Launch zones + goals. Shoot is only allowed inside a LAUNCH ZONE.",
+      driver:"Driver name",
+      language:"Language",
+      start:"Start",
+      settings:"Settings",
+      hint:"Keyboard: WASD drive • Q/E rotate (E = slower) • Arrows aim • C toggle • Shift intake • Space shoot • Esc settings",
+      settingsTitle:"Settings",
+      settingsSub:"Press Esc to close.",
+      tabProfile:"Profile",
+      tabControls:"Controls",
+      tabMatch:"Match",
+      tabUX:"UX",
+      save:"Save",
+      switchDriver:"Switch driver",
+      inputMode:"Input mode",
+      ps5Map:"PS5 mapping",
+      driveStick:"Drive stick",
+      aimStick:"Aim stick",
+      intake:"Intake",
+      shoot:"Shoot",
+      toggle:"Toggle mode",
+      openSettings:"Open settings",
+      tip:"Tip: Drive=L stick, Aim=R stick, Intake=L2, Shoot=R2, Toggle=Circle, Settings=Options.",
+      simMode:"Simulation mode",
+      match:"Match (AUTO → TELEOP)",
+      free:"Freeflow (no phases)",
+      alliance:"Alliance",
+      autoDur:"AUTO duration (sec)",
+      teleDur:"TELEOP duration (sec)",
+      speedPreset:"Robot speed",
+      rotSens:"Rotation sensitivity",
+      rotHint:"Holding E rotates slower automatically.",
+      restart:"Restart",
+      resetStats:"Reset stats",
+      quit:"Quit to Title",
+      rules:"Rule enforced: you can only shoot while inside a LAUNCH ZONE (yellow triangle).",
+      toasts:"Coaching toasts",
+      sfx:"Sound effects",
+      ghost:"Ghost path",
+      hudDetail:"HUD detail",
+      ref:"Controls reference is on the title screen. Press Esc anytime to open settings.",
+      phase:"Phase", time:"Time", mode:"Mode", launchOk:"Launch OK", holding:"Holding", score:"Score",
+      cycles:"Cycles", shots:"Shots", hits:"Hits", acc:"Accuracy", avgCycle:"Avg cycle",
+      welcome:(n)=>`Welcome ${n}`,
+      teleStart:"TELEOP START",
+      matchEnd:"MATCH END",
+      needLaunch:"Go to a LAUNCH ZONE to shoot",
+      switchToShoot:"Switch to SHOOT to fire",
+      switchToIntake:"Switch to INTAKE to collect",
+      noHeld:"No artifact held",
+      collected:"Artifact collected",
+      shotTo:(g)=>`Shot → ${g}`,
+      scored:"+3 scored!",
+      profileSaved:"Profile saved",
+      statsReset:"Stats reset",
+      matchRestarted:"Match restarted",
+    },
+    pt: {
+      title:"FTC DECODE — SIMULADOR DE PIT",
+      sub:"Zonas de lançamento + goals. Só pode atirar dentro da ZONA DE LANÇAMENTO.",
+      driver:"Nome do driver",
+      language:"Idioma",
+      start:"Iniciar",
+      settings:"Configurações",
+      hint:"Teclado: WASD anda • Q/E gira (E = mais lento) • Setas mira • C alterna • Shift intake • Espaço atira • Esc configurações",
+      settingsTitle:"Configurações",
+      settingsSub:"Pressione Esc para fechar.",
+      tabProfile:"Perfil",
+      tabControls:"Controles",
+      tabMatch:"Partida",
+      tabUX:"UX",
+      save:"Salvar",
+      switchDriver:"Trocar driver",
+      inputMode:"Modo de entrada",
+      ps5Map:"Mapeamento PS5",
+      driveStick:"Analógico de movimento",
+      aimStick:"Analógico de mira",
+      intake:"Intake",
+      shoot:"Atirar",
+      toggle:"Alternar modo",
+      openSettings:"Abrir configurações",
+      tip:"Dica: Movimento=Analógico E, Mira=Analógico D, Intake=L2, Atirar=R2, Alternar=Círculo, Config=Options.",
+      simMode:"Modo de simulação",
+      match:"Partida (AUTO → TELEOP)",
+      free:"Freeflow (sem fases)",
+      alliance:"Aliança",
+      autoDur:"Duração do AUTO (s)",
+      teleDur:"Duração do TELEOP (s)",
+      speedPreset:"Velocidade do robô",
+      rotSens:"Sensibilidade de giro",
+      rotHint:"Segurar E gira mais lento automaticamente.",
+      restart:"Reiniciar",
+      resetStats:"Zerar stats",
+      quit:"Sair para o menu",
+      rules:"Regra: só pode atirar dentro da ZONA DE LANÇAMENTO (triângulo amarelo).",
+      toasts:"Mensagens",
+      sfx:"Efeitos sonoros",
+      ghost:"Caminho fantasma",
+      hudDetail:"Detalhe do HUD",
+      ref:"Os controles estão no menu inicial. Pressione Esc para abrir as configurações.",
+      phase:"Fase", time:"Tempo", mode:"Modo", launchOk:"Pode atirar", holding:"Segurando", score:"Pontos",
+      cycles:"Ciclos", shots:"Chutes", hits:"Acertos", acc:"Precisão", avgCycle:"Média ciclo",
+      welcome:(n)=>`Bem-vindo, ${n}`,
+      teleStart:"COMEÇOU TELEOP",
+      matchEnd:"FIM DA PARTIDA",
+      needLaunch:"Vá para a ZONA DE LANÇAMENTO para atirar",
+      switchToShoot:"Mude para SHOOT para atirar",
+      switchToIntake:"Mude para INTAKE para coletar",
+      noHeld:"Sem item coletado",
+      collected:"Item coletado",
+      shotTo:(g)=>`Atirou → ${g}`,
+      scored:"+3 pontos!",
+      profileSaved:"Perfil salvo",
+      statsReset:"Stats zeradas",
+      matchRestarted:"Partida reiniciada",
+    }
+  };
+  let LANG = "en";
+  function t(key, ...args){
+    const s = STR[LANG][key];
+    return (typeof s === "function") ? s(...args) : s;
+  }
+  function applyLang(){
+    $("t_title").textContent = t("title");
+    $("t_sub").textContent = t("sub");
+    $("t_driverLabel").textContent = t("driver");
+    $("t_languageLabel").textContent = t("language");
+    $("startBtn").textContent = t("start");
+    $("openSettingsBtn").textContent = t("settings");
+    $("t_hint").innerHTML = t("hint").replaceAll("WASD","<span class='kbd'>WASD</span>")
+                                    .replaceAll("Q/E","<span class='kbd'>Q/E</span>")
+                                    .replaceAll("Arrows","<span class='kbd'>Arrows</span>")
+                                    .replaceAll("C","<span class='kbd'>C</span>")
+                                    .replaceAll("Shift","<span class='kbd'>Shift</span>")
+                                    .replaceAll("Space","<span class='kbd'>Space</span>")
+                                    .replaceAll("Esc","<span class='kbd'>Esc</span>");
+
+    $("t_settingsTitle").textContent = t("settingsTitle");
+    $("t_settingsSub").textContent = t("settingsSub");
+    $("t_tabProfile").textContent = t("tabProfile");
+    $("t_tabControls").textContent = t("tabControls");
+    $("t_tabMatch").textContent = t("tabMatch");
+    $("t_tabUX").textContent = t("tabUX");
+
+    $("t_driverLabel2").textContent = t("driver");
+    $("t_languageLabel2").textContent = t("language");
+
+    $("t_inputMode").textContent = t("inputMode");
+    $("t_ps5Map").textContent = t("ps5Map");
+    $("t_driveStick").textContent = t("driveStick");
+    $("t_aimStick").textContent = t("aimStick");
+    $("t_intakeBtn").textContent = t("intake");
+    $("t_shootBtn").textContent = t("shoot");
+    $("t_toggleBtn").textContent = t("toggle");
+    $("t_settingsBtn").textContent = t("openSettings");
+    $("t_tip").textContent = t("tip");
+
+    $("t_modeLabel").textContent = t("simMode");
+    $("simMode").options[0].textContent = t("match");
+    $("simMode").options[1].textContent = t("free");
+    $("t_allianceLabel").textContent = t("alliance");
+    $("t_autoDur").textContent = t("autoDur");
+    $("t_teleDur").textContent = t("teleDur");
+    $("t_speedPreset").textContent = t("speedPreset");
+    $("t_rotSensitivity").textContent = t("rotSens");
+    $("t_rotHint").textContent = t("rotHint");
+    $("restartMatchBtn").textContent = t("restart");
+    $("resetStatsBtn").textContent = t("resetStats");
+    $("quitBtn").textContent = t("quit");
+    $("t_rules").textContent = t("rules");
+
+    $("t_toasts").textContent = t("toasts");
+    $("t_sfx").textContent = t("sfx");
+    $("t_ghost").textContent = t("ghost");
+    $("t_hudDetail").textContent = t("hudDetail");
+    $("t_ref").textContent = t("ref");
+
+    $("t_phase").textContent = t("phase");
+    $("t_time").textContent = t("time");
+    $("t_driver").textContent = t("driver");
+    $("t_alliance").textContent = t("alliance");
+    $("t_mode").textContent = t("mode");
+    $("t_launchOk").textContent = t("launchOk");
+    $("t_holding").textContent = t("holding");
+    $("t_score").textContent = t("score");
+
+    $("t_cycles").textContent = t("cycles");
+    $("t_shots").textContent = t("shots");
+    $("t_hits").textContent = t("hits");
+    $("t_acc").textContent = t("acc");
+    $("t_avgCycle").textContent = t("avgCycle");
+
+    $("settingsBtnInGame").textContent = "⚙ " + t("settings");
+    $("quitBtnInGame").textContent = "⏹ " + (LANG==="pt" ? "Sair" : "Quit");
+  }
+
+  /* ---------- Audio (oscillator) ---------- */
+  const AudioFX = (() => {
+    let ctx = null;
+    function ensure(){
+      if(!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if(ctx.state === "suspended") ctx.resume().catch(()=>{});
+      return ctx;
+    }
+    function beep(freq=440, dur=0.06, type="sine", gain=0.06){
+      const c = ensure();
+      const o = c.createOscillator();
+      const g = c.createGain();
+      o.type = type;
+      o.frequency.value = freq;
+      g.gain.value = gain;
+      o.connect(g); g.connect(c.destination);
+      o.start();
+      o.stop(c.currentTime + dur);
+    }
+    return {
+      pickup: ()=>beep(740,0.06,"triangle",0.07),
+      shoot:  ()=>beep(280,0.08,"square",0.06),
+      score:  ()=>{beep(880,0.06,"sine",0.06); setTimeout(()=>beep(1200,0.05,"sine",0.05),55);},
+      phase:  ()=>{beep(520,0.08,"sawtooth",0.05); setTimeout(()=>beep(660,0.08,"sawtooth",0.05),90);},
+      warn:   ()=>beep(180,0.10,"square",0.06),
+    };
+  })();
+
+  /* ---------- Gamepad mapping ---------- */
+  const gamepadNames = {
+    0:"✕ Cross", 1:"◯ Circle", 2:"▢ Square", 3:"△ Triangle",
+    4:"L1", 5:"R1", 6:"L2", 7:"R2", 8:"Share", 9:"Options",
+    10:"L3", 11:"R3", 12:"DPad Up", 13:"DPad Down", 14:"DPad Left", 15:"DPad Right"
+  };
+  function fillButtonSelect(sel){
+    sel.innerHTML = "";
+    for(const [idx,label] of Object.entries(gamepadNames)){
+      const o=document.createElement("option");
+      o.value = idx; o.textContent = label;
+      sel.appendChild(o);
+    }
+  }
+  fillButtonSelect($("btnIntake"));
+  fillButtonSelect($("btnShoot"));
+  fillButtonSelect($("btnToggle"));
+  fillButtonSelect($("btnSettings"));
+
+  function getFirstGamepad(){
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    for(const p of pads){ if(p && p.connected) return p; }
+    return null;
+  }
+  const deadzone = (v, dz=0.14) => (Math.abs(v) < dz ? 0 : v);
+
+  /* ---------- Field geometry (pit-like) ---------- */
+  const canvas = $("game");
+  const ctx = canvas.getContext("2d");
+
+  const FIELD = { x: 100, y: 60, w: 900, h: 600 };
+  const CENTER = { x: FIELD.x + FIELD.w/2, y: FIELD.y + FIELD.h/2 };
+
+  const TOP_TRI = [
+    {x: FIELD.x+FIELD.w*0.20, y: FIELD.y+FIELD.h*0.02},
+    {x: FIELD.x+FIELD.w*0.80, y: FIELD.y+FIELD.h*0.02},
+    {x: CENTER.x,             y: FIELD.y+FIELD.h*0.55},
+  ];
+  const BOT_TRI = [
+    {x: FIELD.x+FIELD.w*0.38, y: FIELD.y+FIELD.h*0.98},
+    {x: FIELD.x+FIELD.w*0.62, y: FIELD.y+FIELD.h*0.98},
+    {x: CENTER.x,             y: FIELD.y+FIELD.h*0.78},
+  ];
+
+  const LAUNCH_LINE_TOP_Y = FIELD.y + FIELD.h*0.22;
+  const LAUNCH_LINE_BOT_Y = FIELD.y + FIELD.h*0.88;
+
+  const GOAL_BLUE = { x: FIELD.x + FIELD.w*0.10, y: FIELD.y + FIELD.h*0.10, r: 32, color:"#5f7cff", name:"BLUE GOAL" };
+  const GOAL_RED  = { x: FIELD.x + FIELD.w*0.90, y: FIELD.y + FIELD.h*0.10, r: 32, color:"#ff5f7a", name:"RED GOAL"  };
+
+  const tags = [
+    {id:20, x: FIELD.x + 80, y: FIELD.y + 18},
+    {id:21, x: CENTER.x - 30, y: FIELD.y + 18},
+    {id:22, x: CENTER.x,      y: FIELD.y + 18},
+    {id:23, x: CENTER.x + 30, y: FIELD.y + 18},
+    {id:24, x: FIELD.x + FIELD.w - 80, y: FIELD.y + 18},
+  ];
+
+  function pointInTri(p, a, b, c){
+    const v0 = {x:c.x-a.x, y:c.y-a.y};
+    const v1 = {x:b.x-a.x, y:b.y-a.y};
+    const v2 = {x:p.x-a.x, y:p.y-a.y};
+    const dot00 = v0.x*v0.x + v0.y*v0.y;
+    const dot01 = v0.x*v1.x + v0.y*v1.y;
+    const dot02 = v0.x*v2.x + v0.y*v2.y;
+    const dot11 = v1.x*v1.x + v1.y*v1.y;
+    const dot12 = v1.x*v2.x + v1.y*v2.y;
+    const invDen = 1 / (dot00 * dot11 - dot01 * dot01 + 1e-9);
+    const u = (dot11 * dot02 - dot01 * dot12) * invDen;
+    const v = (dot00 * dot12 - dot01 * dot02) * invDen;
+    return (u >= 0) && (v >= 0) && (u + v <= 1);
+  }
+  function inLaunchZone(x,y){
+    const p={x,y};
+    return pointInTri(p, TOP_TRI[0], TOP_TRI[1], TOP_TRI[2]) || pointInTri(p, BOT_TRI[0], BOT_TRI[1], BOT_TRI[2]);
+  }
+
+  /* ---------- Profiles (no team presets) ---------- */
+  function profKey(name){ return `decode_profile:${name}`; }
+  function loadProfile(name){
+    const raw = localStorage.getItem(profKey(name));
+    if(raw){
+      try{ return JSON.parse(raw); }catch(_){}
+    }
+    return {
+      name, createdAt: Date.now(),
+      lang:"en",
+      inputMode:"keyboard",
+      mapping:{ driveStick:"left", aimStick:"right", btnIntake:"6", btnShoot:"7", btnToggle:"1", btnSettings:"9" },
+      ux:{ toasts:"on", sfx:"on", ghost:"on", hud:"full" },
+      match:{ simMode:"match", alliance:"blue", autoDur:30, teleDur:120, speedPreset:"2.4", manualSpeed:2.4, rotBase:"0.06" },
+      stats:{ totalRuns:0, bestScore:0 }
+    };
+  }
+  function saveProfile(p){ localStorage.setItem(profKey(p.name), JSON.stringify(p)); }
+
+  let profile = null;
+
+  /* ---------- Toasts ---------- */
+  const toastEl = $("toast");
+  let toastEnabled = true;
+  function toast(msg, kind="info"){
+    if(!toastEnabled) return;
+    toastEl.textContent = msg;
+    toastEl.style.background = (kind==="warn" ? "rgba(255,209,102,.92)" : "rgba(255,255,255,.92)");
+    toastEl.classList.add("show");
+    clearTimeout(toastEl._t);
+    toastEl._t = setTimeout(()=>toastEl.classList.remove("show"), 1050);
+  }
+
+  /* ---------- HUD elements ---------- */
+  const hud = $("hud");
+  const phaseRow = $("phaseRow");
+  const phaseText = $("phaseText");
+  const timeText = $("timeText");
+  const driverText = $("driverText");
+  const allianceText = $("allianceText");
+  const modeText = $("modeText");
+  const launchOkText = $("launchOkText");
+  const holdText = $("holdText");
+  const scoreText = $("scoreText");
+  const dotPhase = $("dotPhase");
+
+  const cyclesText = $("cyclesText");
+  const shotsText = $("shotsText");
+  const hitsText = $("hitsText");
+  const accText = $("accText");
+  const avgCycleText = $("avgCycleText");
+  const statsCard = $("statsCard");
+
+  /* ---------- Game state ---------- */
+  const keys = {};
+  addEventListener("keydown",(e)=>{
+    keys[e.key.toLowerCase()] = true;
+    if(e.key === " " || e.key.startsWith("Arrow")) e.preventDefault();
+    if(e.key === "Escape") toggleSettings();
+  }, {passive:false});
+  addEventListener("keyup",(e)=>keys[e.key.toLowerCase()] = false);
+
+  let running=false, paused=false;
+  let simMode="match"; // match or free
+  let phase="AUTO";
+  let tSec=0, autoDur=30, teleDur=120;
+  let alliance="blue";
+  let speedPreset="2.4";
+  let manualSpeed=2.4;
+  let rotBase=0.06;
+
+  let score=0, cycles=0, shots=0, hits=0;
+  let cycleStart=0;
+  const cycleTimes=[];
+
+  const robot={
+    x:CENTER.x, y:FIELD.y+FIELD.h*0.75,
+    a:-Math.PI/2, aim:-Math.PI/2,
+    hold:null, path:[], pathMax:1200
+  };
+
+  const artifacts=[];
+  function resetArtifacts(){
+    artifacts.length=0;
+    const spots=[
+      {x: FIELD.x+FIELD.w*0.28, y: FIELD.y+FIELD.h*0.45},
+      {x: FIELD.x+FIELD.w*0.72, y: FIELD.y+FIELD.h*0.45},
+      {x: FIELD.x+FIELD.w*0.22, y: FIELD.y+FIELD.h*0.30},
+      {x: FIELD.x+FIELD.w*0.78, y: FIELD.y+FIELD.h*0.30},
+      {x: FIELD.x+FIELD.w*0.18, y: FIELD.y+FIELD.h*0.82},
+      {x: FIELD.x+FIELD.w*0.82, y: FIELD.y+FIELD.h*0.82},
+    ];
+    for(let i=0;i<12;i++){
+      const s=spots[i%spots.length];
+      artifacts.push({
+        x: s.x + (Math.random()-0.5)*60,
+        y: s.y + (Math.random()-0.5)*60,
+        vx:0, vy:0, active:true,
+        color: (Math.random()<0.55 ? "#7bff9b" : "#b07bff")
+      });
+    }
+  }
+
+  function pickGoalByAim(){
+    const aimV={x:Math.cos(robot.aim), y:Math.sin(robot.aim)};
+    const vB={x:GOAL_BLUE.x-robot.x, y:GOAL_BLUE.y-robot.y};
+    const vR={x:GOAL_RED.x-robot.x, y:GOAL_RED.y-robot.y};
+    const nB=Math.hypot(vB.x,vB.y)+1e-9, nR=Math.hypot(vR.x,vR.y)+1e-9;
+    const dotB=(vB.x/nB)*aimV.x + (vB.y/nB)*aimV.y;
+    const dotR=(vR.x/nR)*aimV.x + (vR.y/nR)*aimV.y;
+    return (dotR > dotB ? GOAL_RED : GOAL_BLUE);
+  }
+
+  function effectiveSpeed(){
+    if(speedPreset === "manual") return manualSpeed;
+    const v = parseFloat(speedPreset);
+    return isFinite(v) ? v : 2.4;
+  }
+
+  function sfx(fn){ if(profile?.ux?.sfx === "on") fn(); }
+  function setPhaseVisual(){
+    dotPhase.style.background = (phase==="AUTO" ? "var(--amber)" : (phase==="TELEOP" ? "var(--green)" : "var(--red)"));
+  }
+
+  function syncHUD(){
+    driverText.textContent = profile?.name || "—";
+    allianceText.textContent = (alliance==="blue" ? "Blue" : "Red");
+    modeText.textContent = mode;
+    holdText.textContent = robot.hold ? "YES" : "NO";
+    scoreText.textContent = score;
+
+    const ok=inLaunchZone(robot.x, robot.y);
+    launchOkText.textContent = ok ? "YES" : "NO";
+    launchOkText.style.color = ok ? "#b9ffe9" : "#ffb0bd";
+
+    cyclesText.textContent = cycles;
+    shotsText.textContent = shots;
+    hitsText.textContent = hits;
+    const acc = shots ? Math.round((hits/shots)*100) : 0;
+    accText.textContent = acc + "%";
+    avgCycleText.textContent = cycleTimes.length ? (cycleTimes.reduce((a,b)=>a+b,0)/cycleTimes.length).toFixed(1)+"s" : "—";
+
+    if(profile?.ux?.hud === "simple") statsCard.style.display="none";
+    else statsCard.style.display="block";
+
+    // phase/timer visibility for freeflow
+    if(simMode === "free"){
+      phaseRow.style.display="none";
+      phaseText.style.display="none";
+    }else{
+      phaseRow.style.display="flex";
+      phaseText.style.display="block";
+      phaseText.textContent = phase;
+      setPhaseVisual();
+    }
+    timeText.textContent = tSec.toFixed(1);
+  }
+
+  /* ---------- Settings open/close ---------- */
+  const startOverlay=$("startOverlay");
+  const settingsOverlay=$("settingsOverlay");
+  function openSettings(){
+    settingsOverlay.style.display="flex";
+    paused=true;
+    $("driverName2").value = profile?.name || $("driverName").value || "";
+    $("language2").value = LANG;
+    $("inputMode").value = profile?.inputMode || "keyboard";
+    $("driveStick").value = profile?.mapping?.driveStick || "left";
+    $("aimStick").value = profile?.mapping?.aimStick || "right";
+    $("btnIntake").value = profile?.mapping?.btnIntake || "6";
+    $("btnShoot").value = profile?.mapping?.btnShoot || "7";
+    $("btnToggle").value = profile?.mapping?.btnToggle || "1";
+    $("btnSettings").value = profile?.mapping?.btnSettings || "9";
+    $("toastsOn").value = profile?.ux?.toasts || "on";
+    $("sfxOn").value = profile?.ux?.sfx || "on";
+    $("ghostOn").value = profile?.ux?.ghost || "on";
+    $("hudDetail").value = profile?.ux?.hud || "full";
+
+    $("simMode").value = simMode;
+    $("alliance").value = alliance;
+    $("autoDur").value = autoDur;
+    $("teleDur").value = teleDur;
+    $("robotSpeedPreset").value = speedPreset;
+    $("manualSpeed").value = manualSpeed;
+    $("manualSpeedText").textContent = manualSpeed.toFixed(1);
+    $("rotSensitivity").value = String(rotBase);
+
+    updateManualSpeedUI();
+    updateMatchDurUI();
+    updateProfileMeta();
+  }
+  function closeSettings(){
+    settingsOverlay.style.display="none";
+    paused=false;
+  }
+  function toggleSettings(){
+    // If still on title screen, allow settings button too
+    if(settingsOverlay.style.display==="none") openSettings();
+    else closeSettings();
+  }
+
+  $("closeSettingsBtn").addEventListener("click", closeSettings);
+  $("settingsBtnInGame").addEventListener("click", openSettings);
+  $("quitBtnInGame").addEventListener("click", ()=>quitToTitle());
+
+  /* ---------- Tabs ---------- */
+  document.querySelectorAll(".tab").forEach(tab=>{
+    tab.addEventListener("click", ()=>{
+      document.querySelectorAll(".tab").forEach(t=>t.classList.remove("active"));
+      document.querySelectorAll(".section").forEach(s=>s.classList.remove("active"));
+      tab.classList.add("active");
+      $(tab.dataset.tab).classList.add("active");
+    });
+  });
+
+  /* ---------- Profile meta ---------- */
+  function updateProfileMeta(){
+    if(!profile){ $("profileMeta").textContent=""; return; }
+    const created = new Date(profile.createdAt||Date.now()).toLocaleString();
+    $("profileMeta").textContent = `${LANG==="pt"?"Salvo localmente":"Saved locally"} • ${LANG==="pt"?"Criado":"Created"}: ${created} • ${LANG==="pt"?"Melhor score":"Best score"}: ${profile.stats?.bestScore||0}`;
+  }
+
+  /* ---------- Apply profile ---------- */
+  function applyProfile(){
+    LANG = profile.lang || LANG;
+    toastEnabled = (profile.ux.toasts === "on");
+    $("language").value = LANG;
+    $("language2").value = LANG;
+    applyLang();
+
+    simMode = profile.match.simMode || "match";
+    alliance = profile.match.alliance || "blue";
+    autoDur = profile.match.autoDur ?? 30;
+    teleDur = profile.match.teleDur ?? 120;
+    speedPreset = profile.match.speedPreset || "2.4";
+    manualSpeed = profile.match.manualSpeed ?? 2.4;
+    rotBase = parseFloat(profile.match.rotBase || "0.06");
+
+    $("simMode").value = simMode;
+    $("alliance").value = alliance;
+    $("autoDur").value = autoDur;
+    $("teleDur").value = teleDur;
+    $("robotSpeedPreset").value = speedPreset;
+    $("manualSpeed").value = manualSpeed;
+    $("manualSpeedText").textContent = manualSpeed.toFixed(1);
+    $("rotSensitivity").value = String(rotBase);
+
+    $("inputMode").value = profile.inputMode || "keyboard";
+    $("driveStick").value = profile.mapping.driveStick || "left";
+    $("aimStick").value = profile.mapping.aimStick || "right";
+    $("btnIntake").value = profile.mapping.btnIntake || "6";
+    $("btnShoot").value = profile.mapping.btnShoot || "7";
+    $("btnToggle").value = profile.mapping.btnToggle || "1";
+    $("btnSettings").value = profile.mapping.btnSettings || "9";
+
+    $("toastsOn").value = profile.ux.toasts || "on";
+    $("sfxOn").value = profile.ux.sfx || "on";
+    $("ghostOn").value = profile.ux.ghost || "on";
+    $("hudDetail").value = profile.ux.hud || "full";
+
+    updateManualSpeedUI();
+    updateMatchDurUI();
+  }
+
+  /* ---------- Title language select ---------- */
+  $("language").addEventListener("change", ()=>{
+    LANG = $("language").value;
+    applyLang();
+    if(profile){ profile.lang = LANG; saveProfile(profile); }
+  });
+
+  /* ---------- Settings language ---------- */
+  $("language2").addEventListener("change", ()=>{
+    LANG = $("language2").value;
+    applyLang();
+    if(profile){ profile.lang = LANG; saveProfile(profile); }
+  });
+
+  /* ---------- Match settings UI ---------- */
+  function updateManualSpeedUI(){
+    const show = ($("robotSpeedPreset").value === "manual");
+    $("manualSpeedWrap").style.display = show ? "flex" : "none";
+  }
+  function updateMatchDurUI(){
+    const isFree = ($("simMode").value === "free");
+    $("matchDurWrap").style.display = isFree ? "none" : "flex";
+  }
+  $("robotSpeedPreset").addEventListener("change", ()=>{
+    updateManualSpeedUI();
+    if($("robotSpeedPreset").value !== "manual"){
+      $("manualSpeed").value = $("robotSpeedPreset").value;
+      $("manualSpeedText").textContent = parseFloat($("manualSpeed").value).toFixed(1);
+    }
+  });
+  $("manualSpeed").addEventListener("input", ()=>{
+    $("manualSpeedText").textContent = parseFloat($("manualSpeed").value).toFixed(1);
+  });
+  $("simMode").addEventListener("change", ()=>updateMatchDurUI());
+
+  /* ---------- Save profile button ---------- */
+  $("saveProfileBtn").addEventListener("click", ()=>{
+    const newName = ($("driverName2").value.trim() || profile.name);
+    if(newName !== profile.name){
+      localStorage.removeItem(profKey(profile.name));
+      profile.name = newName;
+    }
+    profile.lang = LANG;
+
+    profile.inputMode = $("inputMode").value;
+    profile.mapping.driveStick = $("driveStick").value;
+    profile.mapping.aimStick = $("aimStick").value;
+    profile.mapping.btnIntake = $("btnIntake").value;
+    profile.mapping.btnShoot  = $("btnShoot").value;
+    profile.mapping.btnToggle = $("btnToggle").value;
+    profile.mapping.btnSettings = $("btnSettings").value;
+
+    profile.ux.toasts = $("toastsOn").value;
+    profile.ux.sfx = $("sfxOn").value;
+    profile.ux.ghost = $("ghostOn").value;
+    profile.ux.hud = $("hudDetail").value;
+
+    profile.match.simMode = $("simMode").value;
+    profile.match.alliance = $("alliance").value;
+    profile.match.autoDur = parseInt($("autoDur").value||"30",10);
+    profile.match.teleDur = parseInt($("teleDur").value||"120",10);
+    profile.match.speedPreset = $("robotSpeedPreset").value; // default slow
+    profile.match.manualSpeed = parseFloat($("manualSpeed").value||"2.4");
+    profile.match.rotBase = $("rotSensitivity").value;
+
+    saveProfile(profile);
+    applyProfile();
+
+    toast(t("profileSaved"));
+    updateProfileMeta();
+  });
+
+  $("switchProfileBtn").addEventListener("click", ()=>{
+    settingsOverlay.style.display="none";
+    startOverlay.style.display="flex";
+    paused=true;
+    $("driverName").value = "";
+  });
+
+  /* ---------- Restart/Reset/Quit buttons ---------- */
+  $("restartMatchBtn").addEventListener("click", ()=>{
+    restartMatch();
+    toast(t("matchRestarted"));
+  });
+  $("resetStatsBtn").addEventListener("click", ()=>{
+    score=0; cycles=0; shots=0; hits=0; cycleTimes.length=0;
+    toast(t("statsReset"));
+  });
+  $("quitBtn").addEventListener("click", ()=>quitToTitle());
+  $("quitBtnInGame").addEventListener("click", ()=>quitToTitle());
+
+  function quitToTitle(){
+    running=false;
+    paused=false;
+    $("gameBtns").style.display="none";
+    hud.style.display="none";
+    settingsOverlay.style.display="none";
+    startOverlay.style.display="flex";
+  }
+
+  /* ---------- Start buttons ---------- */
+  $("openSettingsBtn").addEventListener("click", ()=>{
+    const name = $("driverName").value.trim() || "Driver";
+    profile = loadProfile(name);
+    // Default: slow speed preset
+    profile.match.speedPreset = profile.match.speedPreset || "2.4";
+    profile.match.manualSpeed = profile.match.manualSpeed ?? 2.4;
+    saveProfile(profile);
+    LANG = profile.lang || $("language").value || "en";
+    applyProfile();
+    openSettings();
+  });
+
+  $("startBtn").addEventListener("click", ()=>{
+    const name = $("driverName").value.trim() || "Driver";
+    profile = loadProfile(name);
+    // Ensure slow default
+    profile.match.speedPreset = profile.match.speedPreset || "2.4";
+    profile.match.manualSpeed = profile.match.manualSpeed ?? 2.4;
+    saveProfile(profile);
+    LANG = profile.lang || $("language").value || "en";
+    applyProfile();
+    startGame();
+  });
+
+  /* ---------- Game controls ---------- */
+  let mode="INTAKE"; // INTAKE/SHOOT
+
+  function tryIntake(){
+    if(mode !== "INTAKE"){ toast(t("switchToIntake"), "warn"); sfx(AudioFX.warn); return; }
+    if(robot.hold){ toast((LANG==="pt"?"Já está segurando 1 item":"Already holding 1 artifact"), "warn"); sfx(AudioFX.warn); return; }
+    let best=null;
+    for(const a of artifacts){
+      if(!a.active) continue;
+      const d=dist(robot.x,robot.y,a.x,a.y);
+      if(d<26 && (!best || d<best.d)) best={a,d};
+    }
+    if(!best){ toast((LANG==="pt"?"Nenhum item perto":"No artifact in range"), "warn"); sfx(AudioFX.warn); return; }
+    robot.hold = best.a;
+    best.a.active = false;
+    cycles += 1;
+    if(cycles===1) cycleStart = tSec;
+    sfx(AudioFX.pickup);
+    toast(t("collected"));
+  }
+
+  function tryShoot(){
+    if(mode !== "SHOOT"){ toast(t("switchToShoot"), "warn"); sfx(AudioFX.warn); return; }
+    if(!robot.hold){ toast(t("noHeld"), "warn"); sfx(AudioFX.warn); return; }
+    if(!inLaunchZone(robot.x, robot.y)){
+      toast(t("needLaunch"), "warn"); sfx(AudioFX.warn); return;
+    }
+    const goal = pickGoalByAim();
+    const a = robot.hold;
+    robot.hold = null;
+
+    const dx=goal.x-robot.x, dy=goal.y-robot.y;
+    const d=Math.hypot(dx,dy)+1e-9;
+    const projSpeed = 10.0;
+    a.x=robot.x; a.y=robot.y;
+    a.vx=(dx/d)*projSpeed; a.vy=(dy/d)*projSpeed;
+    a.active=true;
+
+    shots += 1;
+    sfx(AudioFX.shoot);
+    toast(t("shotTo", goal.name));
+
+    const ct = tSec - cycleStart;
+    if(ct>0.1) cycleTimes.push(ct);
+    cycleStart = tSec;
+  }
+
+  function toggleMode(){
+    mode = (mode==="INTAKE" ? "SHOOT" : "INTAKE");
+    toast((LANG==="pt"?"Modo: ":"Mode: ") + mode);
+  }
+
+  /* ---------- Gamepad edge detection ---------- */
+  const gpPrev={buttons:{}};
+  function gpPressed(idx,gp){
+    const cur = gp?.buttons?.[idx]?.pressed ? 1 : 0;
+    const prev = gpPrev.buttons[idx] ? 1 : 0;
+    gpPrev.buttons[idx]=cur;
+    return cur && !prev;
+  }
+
+  function readInputs(){
+    let moveX=0, moveY=0, rot=0;
+    let aimX=0, aimY=0;
+    let doIntake=false, doShoot=false, doToggle=false, doSettings=false;
+
+    // Keyboard unless ps5-only
+    if(profile?.inputMode !== "ps5"){
+      if(keys["w"]) moveY -= 1;
+      if(keys["s"]) moveY += 1;
+      if(keys["a"]) moveX -= 1;
+      if(keys["d"]) moveX += 1;
+
+      // Rotation: Q/E; E is slower while held (requested)
+      if(keys["q"]) rot -= 1;
+      if(keys["e"]) rot += 1;
+
+      if(keys["arrowup"]) aimY -= 1;
+      if(keys["arrowdown"]) aimY += 1;
+      if(keys["arrowleft"]) aimX -= 1;
+      if(keys["arrowright"]) aimX += 1;
+
+      if(keys["shift"]) doIntake = true;
+      if(keys[" "]) doShoot = true;
+      if(keys["c"]) doToggle = true;
+
+      if(doToggle) keys["c"] = false;
+      if(doShoot) keys[" "] = false;
+    }
+
+    // Gamepad for ps5 or hybrid
+    const wantPad = profile?.inputMode === "ps5" || profile?.inputMode === "hybrid";
+    const gp = wantPad ? getFirstGamepad() : null;
+    if(gp){
+      const driveStick = profile.mapping.driveStick || "left";
+      const aimStick = profile.mapping.aimStick || "right";
+      const dAx = (driveStick==="left" ? 0 : 2);
+      const dAy = (driveStick==="left" ? 1 : 3);
+      const aAx = (aimStick==="right" ? 2 : 0);
+      const aAy = (aimStick==="right" ? 3 : 1);
+
+      moveX += deadzone(gp.axes[dAx]||0);
+      moveY += deadzone(gp.axes[dAy]||0);
+      aimX += deadzone(gp.axes[aAx]||0);
+      aimY += deadzone(gp.axes[aAy]||0);
+
+      // Optional rotation with L1/R1 (R1 slower)
+      const rLeft = gp.buttons[4]?.pressed ? 1 : 0; // L1
+      const rRight = gp.buttons[5]?.pressed ? 1 : 0; // R1
+      rot += (rRight - rLeft);
+
+      const bInt = parseInt(profile.mapping.btnIntake||"6",10);
+      const bSho = parseInt(profile.mapping.btnShoot||"7",10);
+      const bTog = parseInt(profile.mapping.btnToggle||"1",10);
+      const bSet = parseInt(profile.mapping.btnSettings||"9",10);
+
+      if(gpPressed(bInt,gp)) doIntake = true;
+      if(gpPressed(bSho,gp)) doShoot = true;
+      if(gpPressed(bTog,gp)) doToggle = true;
+      if(gpPressed(bSet,gp)) doSettings = true;
+    }
+
+    return {moveX,moveY,rot,aimX,aimY,doIntake,doShoot,doToggle,doSettings};
+  }
+
+  function integrateRobot(inp){
+    const sp = effectiveSpeed();
+    robot.x += inp.moveX * sp;
+    robot.y += inp.moveY * sp;
+    robot.x = clamp(robot.x, FIELD.x+14, FIELD.x+FIELD.w-14);
+    robot.y = clamp(robot.y, FIELD.y+14, FIELD.y+FIELD.h-14);
+
+    // rotation base from settings
+    const base = rotBase;
+
+    // Make E slower specifically (keyboard): if E held, scale down right rotation
+    // We can't directly know here whether rotation is from E or pad, so we approximate:
+    // - If E is held and rot is positive, use smaller factor
+    let rotFactor = base;
+    if(keys["e"] && inp.rot > 0) rotFactor = base * 0.55; // slower when holding E
+    // For gamepad right rotation (R1), also slightly slower
+    const gp = getFirstGamepad();
+    if(gp && gp.buttons[5]?.pressed && inp.rot > 0) rotFactor = Math.min(rotFactor, base*0.65);
+
+    robot.a += inp.rot * rotFactor;
+
+    // aim
+    if(Math.abs(inp.aimX)+Math.abs(inp.aimY) > 0.10){
+      robot.aim = Math.atan2(inp.aimY, inp.aimX);
+    }
+
+    // hold follows
+    if(robot.hold){
+      robot.hold.x = robot.x;
+      robot.hold.y = robot.y;
+      robot.hold.vx = 0; robot.hold.vy = 0;
+    }
+
+    if(profile?.ux?.ghost === "on"){
+      robot.path.push({x:robot.x,y:robot.y});
+      if(robot.path.length > robot.pathMax) robot.path.shift();
+    }else{
+      robot.path.length = 0;
+    }
+  }
+
+  function stepProjectiles(){
+    for(const a of artifacts){
+      if(!a.active) continue;
+      if(Math.abs(a.vx)+Math.abs(a.vy) < 0.001) continue;
+      a.x += a.vx; a.y += a.vy;
+      a.vx *= 0.985; a.vy *= 0.985;
+
+      const g = (dist(a.x,a.y,GOAL_BLUE.x,GOAL_BLUE.y) < GOAL_BLUE.r) ? GOAL_BLUE :
+                (dist(a.x,a.y,GOAL_RED.x,GOAL_RED.y)   < GOAL_RED.r)  ? GOAL_RED  : null;
+      if(g){
+        score += 3; hits += 1;
+        a.active = false; a.vx = 0; a.vy = 0;
+        sfx(AudioFX.score);
+        toast(t("scored"));
+      }
+
+      if(a.x < FIELD.x+8 || a.x > FIELD.x+FIELD.w-8 || a.y < FIELD.y+8 || a.y > FIELD.y+FIELD.h-8){
+        a.vx = 0; a.vy = 0;
+      }
+    }
+  }
+
+  function updatePhase(){
+    if(simMode === "free") return;
+    if(phase === "AUTO" && tSec >= autoDur){
+      phase = "TELEOP";
+      toast(t("teleStart"));
+      sfx(AudioFX.phase);
+    }
+    if(phase === "TELEOP" && tSec >= autoDur + teleDur){
+      phase = "END";
+      toast(t("matchEnd"));
+      sfx(AudioFX.phase);
+
+      running = false;
+      $("gameBtns").style.display="none";
+      // save best
+      if(profile){
+        profile.stats.totalRuns = (profile.stats.totalRuns||0) + 1;
+        profile.stats.bestScore = Math.max(profile.stats.bestScore||0, score);
+        saveProfile(profile);
+      }
+      // return to title after a moment
+      setTimeout(()=>quitToTitle(), 600);
+    }
+  }
+
+  function update(){
+    if(!running || paused) return;
+
+    tSec += 1/60;
+    updatePhase();
+
+    const inp = readInputs();
+    if(inp.doSettings) openSettings();
+    if(inp.doToggle) toggleMode();
+    if(inp.doIntake) tryIntake();
+    if(inp.doShoot) tryShoot();
+
+    integrateRobot(inp);
+    stepProjectiles();
+    syncHUD();
+  }
+
+  /* ---------- Rendering ---------- */
+  function drawTri(points, fill, stroke){
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, points[0].y);
+    ctx.lineTo(points[1].x, points[1].y);
+    ctx.lineTo(points[2].x, points[2].y);
+    ctx.closePath();
+    if(fill){ ctx.fillStyle=fill; ctx.fill(); }
+    if(stroke){ ctx.strokeStyle=stroke; ctx.lineWidth=2; ctx.stroke(); }
+  }
+
+  function drawGoal(g, isBlue){
+    ctx.fillStyle = isBlue ? "rgba(95,124,255,.30)" : "rgba(255,95,122,.30)";
+    ctx.strokeStyle = isBlue ? "rgba(95,124,255,.85)" : "rgba(255,95,122,.85)";
+    ctx.lineWidth = 3;
+
+    const bodyW=130, bodyH=160;
+    const bx = g.x - (isBlue? bodyW*0.55 : bodyW*0.45);
+    const by = g.y - 20;
+    ctx.beginPath(); ctx.roundRect(bx, by, bodyW, bodyH, 16); ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle="rgba(0,0,0,.35)";
+    ctx.beginPath();
+    ctx.roundRect(isBlue? bx+12 : bx+bodyW-52, by+88, 40, 52, 14);
+    ctx.fill();
+
+    ctx.fillStyle="rgba(255,255,255,.10)";
+    ctx.beginPath();
+    if(isBlue){
+      ctx.moveTo(bx+bodyW-6, by+130);
+      ctx.lineTo(bx+bodyW+90, by+170);
+      ctx.lineTo(bx+bodyW+90, by+210);
+      ctx.lineTo(bx+bodyW-6, by+170);
+    }else{
+      ctx.moveTo(bx+6, by+130);
+      ctx.lineTo(bx-90, by+170);
+      ctx.lineTo(bx-90, by+210);
+      ctx.lineTo(bx+6, by+170);
+    }
+    ctx.closePath(); ctx.fill();
+
+    ctx.strokeStyle=g.color; ctx.lineWidth=4;
+    ctx.beginPath(); ctx.arc(g.x,g.y,g.r,0,Math.PI*2); ctx.stroke();
+
+    ctx.fillStyle="rgba(255,255,255,.9)";
+    ctx.font="900 11px Inter, Arial";
+    ctx.fillText(g.name, g.x-34, g.y-g.r-10);
+  }
+
+  function drawField(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    // Alliance areas (left/right blocks outside field)
+    ctx.fillStyle="rgba(255,95,122,.20)";
+    ctx.fillRect(0, FIELD.y+FIELD.h*0.22, FIELD.x-10, FIELD.h*0.56);
+    ctx.fillStyle="rgba(95,124,255,.20)";
+    ctx.fillRect(FIELD.x+FIELD.w+10, FIELD.y+FIELD.h*0.22, canvas.width-(FIELD.x+FIELD.w+10), FIELD.h*0.56);
+
+    // Field base
+    ctx.fillStyle="rgba(255,255,255,.04)";
+    ctx.fillRect(FIELD.x, FIELD.y, FIELD.w, FIELD.h);
+    ctx.strokeStyle="rgba(255,255,255,.18)";
+    ctx.lineWidth=3;
+    ctx.strokeRect(FIELD.x, FIELD.y, FIELD.w, FIELD.h);
+
+    // Tile grid
+    ctx.strokeStyle="rgba(255,255,255,.06)";
+    ctx.lineWidth=1;
+    const tile=60;
+    for(let gx=FIELD.x; gx<=FIELD.x+FIELD.w; gx+=tile){
+      ctx.beginPath(); ctx.moveTo(gx, FIELD.y); ctx.lineTo(gx, FIELD.y+FIELD.h); ctx.stroke();
+    }
+    for(let gy=FIELD.y; gy<=FIELD.y+FIELD.h; gy+=tile){
+      ctx.beginPath(); ctx.moveTo(FIELD.x, gy); ctx.lineTo(FIELD.x+FIELD.w, gy); ctx.stroke();
+    }
+
+    // Launch zones
+    drawTri(TOP_TRI, "rgba(255,209,102,.18)", "rgba(255,209,102,.55)");
+    drawTri(BOT_TRI, "rgba(255,209,102,.18)", "rgba(255,209,102,.55)");
+
+    // Launch lines
+    ctx.strokeStyle="rgba(255,255,255,.35)";
+    ctx.setLineDash([8,8]);
+    ctx.beginPath(); ctx.moveTo(FIELD.x+FIELD.w*0.15, LAUNCH_LINE_TOP_Y); ctx.lineTo(FIELD.x+FIELD.w*0.85, LAUNCH_LINE_TOP_Y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(FIELD.x+FIELD.w*0.35, LAUNCH_LINE_BOT_Y); ctx.lineTo(FIELD.x+FIELD.w*0.65, LAUNCH_LINE_BOT_Y); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Labels
+    ctx.fillStyle="rgba(255,209,102,.95)";
+    ctx.font="900 14px Inter, Arial";
+    ctx.fillText("LAUNCH ZONE", CENTER.x-52, FIELD.y+FIELD.h*0.18);
+    ctx.fillText("LAUNCH ZONE", CENTER.x-52, FIELD.y+FIELD.h*0.93);
+
+    // AprilTags
+    for(const tg of tags){
+      ctx.fillStyle="rgba(255,255,255,.12)";
+      ctx.fillRect(tg.x-12, tg.y-12, 24, 24);
+      ctx.strokeStyle="rgba(255,255,255,.32)";
+      ctx.strokeRect(tg.x-12, tg.y-12, 24, 24);
+      ctx.fillStyle="rgba(255,255,255,.85)";
+      ctx.font="900 10px Inter, Arial";
+      ctx.fillText(String(tg.id), tg.x-8, tg.y+4);
+    }
+
+    drawGoal(GOAL_BLUE, true);
+    drawGoal(GOAL_RED, false);
+  }
+
+  function drawGhost(){
+    if(profile?.ux?.ghost !== "on") return;
+    if(robot.path.length < 2) return;
+    ctx.strokeStyle="rgba(255,255,255,.18)";
+    ctx.lineWidth=2;
+    ctx.beginPath();
+    for(let i=0;i<robot.path.length;i++){
+      const p=robot.path[i];
+      if(i===0) ctx.moveTo(p.x,p.y); else ctx.lineTo(p.x,p.y);
+    }
+    ctx.stroke();
+  }
+
+  function drawArtifacts(){
+    for(const a of artifacts){
+      if(!a.active && robot.hold !== a) continue;
+      const flying = (Math.abs(a.vx)+Math.abs(a.vy) > 0.01);
+      ctx.fillStyle=a.color;
+      ctx.globalAlpha=flying?0.95:0.85;
+      ctx.beginPath(); ctx.arc(a.x,a.y,8,0,Math.PI*2); ctx.fill();
+      ctx.globalAlpha=1;
+      if(flying){
+        ctx.strokeStyle="rgba(255,255,255,.18)";
+        ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(a.x-a.vx*4, a.y-a.vy*4); ctx.stroke();
+      }
+    }
+  }
+
+  function drawRobot(){
+    ctx.save();
+    ctx.translate(robot.x, robot.y);
+    ctx.rotate(robot.a);
+    ctx.shadowColor="rgba(95,124,255,.85)";
+    ctx.shadowBlur=18;
+    ctx.fillStyle="rgba(95,124,255,.95)";
+    ctx.beginPath(); ctx.roundRect(-16,-16,32,32,10); ctx.fill();
+    ctx.shadowBlur=0;
+    ctx.fillStyle="rgba(0,0,0,.35)";
+    ctx.beginPath(); ctx.roundRect(6,-6,10,12,4); ctx.fill();
+    ctx.restore();
+
+    // aim line
+    ctx.strokeStyle="rgba(255,255,255,.45)";
+    ctx.lineWidth=2;
+    ctx.beginPath();
+    ctx.moveTo(robot.x, robot.y);
+    ctx.lineTo(robot.x + Math.cos(robot.aim)*55, robot.y + Math.sin(robot.aim)*55);
+    ctx.stroke();
+
+    // launch allowed dot
+    const ok=inLaunchZone(robot.x,robot.y);
+    ctx.fillStyle = ok ? "rgba(6,214,160,.95)" : "rgba(255,95,122,.95)";
+    ctx.beginPath(); ctx.arc(robot.x, robot.y-26, 6, 0, Math.PI*2); ctx.fill();
+
+    // held artifact icon
+    if(robot.hold){
+      ctx.fillStyle = robot.hold.color;
+      ctx.beginPath(); ctx.arc(robot.x+22, robot.y-18, 6, 0, Math.PI*2); ctx.fill();
+    }
+  }
+
+  function render(){
+    drawField();
+    drawGhost();
+    drawArtifacts();
+    drawRobot();
+  }
+
+  /* ---------- Start / restart ---------- */
+  function restartMatch(){
+    phase = "AUTO";
+    tSec = 0;
+    score=0; cycles=0; shots=0; hits=0;
+    cycleTimes.length=0; cycleStart=0;
+    mode="INTAKE";
+
+    // place robot by alliance
+    if(alliance==="blue"){
+      robot.x = FIELD.x + FIELD.w*0.70;
+      robot.y = FIELD.y + FIELD.h*0.70;
+    }else{
+      robot.x = FIELD.x + FIELD.w*0.30;
+      robot.y = FIELD.y + FIELD.h*0.70;
+    }
+    robot.a = -Math.PI/2;
+    robot.aim = -Math.PI/2;
+    robot.hold = null;
+    robot.path.length = 0;
+
+    resetArtifacts();
+    syncHUD();
+  }
+
+  function startGame(){
+    startOverlay.style.display="none";
+    settingsOverlay.style.display="none";
+    hud.style.display="flex";
+    $("gameBtns").style.display="flex";
+    paused=false;
+    running=true;
+
+    // Pull current settings from profile (already applied)
+    simMode = profile.match.simMode || "match";
+    alliance = profile.match.alliance || "blue";
+    autoDur = profile.match.autoDur ?? 30;
+    teleDur = profile.match.teleDur ?? 120;
+    speedPreset = profile.match.speedPreset || "2.4";
+    manualSpeed = profile.match.manualSpeed ?? 2.4;
+    rotBase = parseFloat(profile.match.rotBase || "0.06");
+
+    toast(t("welcome", profile.name));
+    restartMatch();
+  }
+
+  /* ---------- Settings in-game buttons ---------- */
+  $("settingsBtnInGame").addEventListener("click", openSettings);
+  $("quitBtnInGame").addEventListener("click", quitToTitle);
+
+  /* ---------- Freeflow toggle behavior ---------- */
+  $("simMode").addEventListener("change", ()=>{
+    updateMatchDurUI();
+    // apply immediately if in game
+    simMode = $("simMode").value;
+    syncHUD();
+  });
+
+  /* ---------- Quit button also on title overlay? (not needed) ---------- */
+
+  /* ---------- Main loop ---------- */
+  function loop(){
+    if(running){
+      update();
+      render();
+    }else{
+      // still render a static field in background for nice look
+      render();
+    }
+    requestAnimationFrame(loop);
+  }
+
+  /* ---------- Default bootstrap ---------- */
+  // Default language EN, default speed preset slow.
+  LANG = "en";
+  $("language").value = "en";
+  applyLang();
+
+  // Prepare a temporary default profile for settings browsing from title screen
+  profile = loadProfile("Driver");
+  profile.match.speedPreset = "2.4"; // slow default
+  profile.match.manualSpeed = 2.4;
+  saveProfile(profile);
+  applyProfile();
+
+  // Wire language in title to reflect immediately
+  $("language").addEventListener("change", ()=>{
+    LANG = $("language").value;
+    applyLang();
+  });
+
+  // Keep HUD hidden until start
+  hud.style.display="none";
+  $("gameBtns").style.display="none";
+
+  // Start loop
+  requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>
